@@ -1,0 +1,277 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+/// Benutzerrollen innerhalb der Anwendung.
+enum Role {
+  ADMIN
+  USER
+}
+
+/// Verfügbarkeit eines Votes.
+enum VoteValue {
+  YES
+  NO
+  MAYBE
+}
+
+/// Sichtbarkeit von Votes für Teilnehmer.
+enum VoteVisibility {
+  HIDDEN
+  AGGREGATED
+  FULL
+}
+
+/// Status eines Events.
+enum EventStatus {
+  DRAFT
+  OPEN
+  FINALIZED
+  CLOSED
+}
+
+/// Typisierung der vorgeschlagenen Slots.
+enum SlotType {
+  SEGMENT
+  CUSTOM
+}
+
+/// Standard-Segmente für wiederkehrende Slots.
+enum Segment {
+  MORNING
+  AFTERNOON
+  EVENING
+}
+
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  name        String?   @db.VarChar(191)
+  displayName String
+  image       String?   @db.Text
+  role        Role      @default(USER)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  emailVerified DateTime?
+  passwordHash  String?   @db.VarChar(191)
+
+  accounts    Account[]
+  sessions    Session[]
+  events      Event[]         @relation("EventCreator")
+  participants Participant[]
+  invitations Invitation[]    @relation("InvitationCreatedBy")
+  finalDecisions FinalSelection[] @relation("FinalSelectionDecider")
+  auditLogs   AuditLog[]      @relation("AuditLogActor")
+  calendarFeeds CalendarFeedToken[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  oauth_token_secret String? @db.Text
+  oauth_token        String? @db.Text
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([identifier])
+  @@unique([identifier, token])
+}
+
+model OneTimePassword {
+  id         String   @id @default(cuid())
+  email      String   @db.VarChar(191)
+  codeHash   String   @db.VarChar(191)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+  attempts   Int      @default(0)
+  lockedUntil DateTime?
+}
+
+model CalendarFeedToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.VarChar(191)
+  createdAt DateTime @default(now())
+  lastAccessedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId])
+}
+
+model Event {
+  id              String         @id @default(cuid())
+  shortId         String         @unique @db.Char(6)
+  slug            String?        @unique @db.VarChar(191)
+  title           String
+  description     String?        @db.Text
+  location        String?        @db.VarChar(191)
+  timezone        String         @default("Europe/Berlin")
+  durationMinutes Int?
+  votingOpensAt   DateTime
+  votingClosesAt  DateTime
+  allowGuests     Boolean        @default(true)
+  requireLogin    Boolean        @default(false)
+  voteVisibility  VoteVisibility @default(HIDDEN)
+  visibleAfterOwnVote Boolean    @default(false)
+  allowMaybe      Boolean        @default(false)
+  status          EventStatus    @default(DRAFT)
+  passcodeHash    String?        @db.VarChar(191)
+  createdByUserId String
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  creator       User            @relation("EventCreator", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  slots         EventSlot[]
+  participants  Participant[]
+  invitations   Invitation[]
+  finalSelection FinalSelection?
+  auditLogs     AuditLog[]
+
+  @@index([createdByUserId])
+  @@index([votingClosesAt])
+  @@index([status])
+}
+
+model EventSlot {
+  id        String   @id @default(cuid())
+  eventId   String
+  slotType  SlotType
+  date      DateTime? /// UTC midnight for segments
+  segment   Segment?
+  startAt   DateTime?
+  endAt     DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  votes AvailabilityVote[]
+  finalSelection FinalSelection?
+
+  @@index([eventId, slotType])
+  @@index([eventId, startAt])
+  @@index([eventId, date])
+  @@index([eventId, segment])
+}
+
+model Participant {
+  id           String   @id @default(cuid())
+  eventId      String
+  userId       String?
+  displayName  String
+  email        String?  @db.VarChar(191)
+  isInvited    Boolean  @default(false)
+  isOrganizer  Boolean  @default(false)
+  joinedAt     DateTime @default(now())
+  lastActiveAt DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  votes AvailabilityVote[]
+  invitations Invitation[]
+
+  @@index([eventId, displayName])
+  @@index([userId])
+  @@unique([eventId, userId], map: "Participant_eventId_userId_unique")
+}
+
+model AvailabilityVote {
+  id           String    @id @default(cuid())
+  eventSlotId  String
+  participantId String
+  value        VoteValue
+  comment      String?   @db.VarChar(191)
+  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime  @default(now())
+
+  slot       EventSlot   @relation(fields: [eventSlotId], references: [id], onDelete: Cascade)
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([eventSlotId, participantId])
+  @@index([eventSlotId, value])
+}
+
+model Invitation {
+  id              String    @id @default(cuid())
+  eventId         String
+  email           String    @db.VarChar(191)
+  token           String    @unique @db.VarChar(191)
+  invitedByUserId String
+  participantId   String?
+  acceptedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  expiresAt       DateTime
+
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  invitedBy User     @relation("InvitationCreatedBy", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+  participant Participant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, email])
+  @@index([expiresAt])
+}
+
+model FinalSelection {
+  id             String   @id @default(cuid())
+  eventId        String   @unique
+  eventSlotId    String   @unique
+  decidedByUserId String
+  decidedAt      DateTime @default(now())
+  notes          String?  @db.Text
+
+  event    Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventSlot EventSlot   @relation(fields: [eventSlotId], references: [id], onDelete: Cascade)
+  decidedBy User        @relation("FinalSelectionDecider", fields: [decidedByUserId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  eventId     String?
+  actorUserId String?
+  action      String   @db.VarChar(191)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  event Event? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  actor User?  @relation("AuditLogActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, createdAt])
+  @@index([actorUserId])
+}

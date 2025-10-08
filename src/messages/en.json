@@ -1,0 +1,14 @@
+{
+  "app": {
+    "title": "Datefinder",
+    "tagline": "Find the perfect time together.",
+    "cta": "Start for free",
+    "dashboard": "Dashboard"
+  },
+  "auth": {
+    "login": "Sign in",
+    "logout": "Sign out",
+    "magicLink": "Send magic link",
+    "otp": "Enter one-time code"
+  }
+}

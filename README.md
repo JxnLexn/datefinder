@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Datefinder – Gruppen-Terminplanung
 
-## Getting Started
+Datefinder ist eine Next.js-15-Anwendung zur datenschutzfreundlichen Terminabstimmung in Gruppen. Die App unterstützt Magic-Link-Login, E-Mail-OTP, Gäste-Teilnahmen sowie Ranking und Finalisierung von Slots inklusive E-Mail-Benachrichtigungen und iCal-Export.
 
-First, run the development server:
+## Stack
+
+- Next.js 15 (App Router, Node Runtime)
+- TypeScript & React 19
+- Tailwind CSS 4 + shadcn/ui Komponentenbibliothek
+- Prisma mit MySQL/MariaDB
+- Auth.js (NextAuth) mit Magic Link, OTP und Credentials für Admins
+- React Email & Nodemailer für E-Mail-Templates
+- Next-Intl für i18n (Standard: Deutsch)
+- Vitest (Unit) & Playwright (E2E)
+
+## Lokale Entwicklung
 
 ```bash
+npm install
+npm run prisma:migrate
+npm run prisma:seed
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Die Anwendung läuft anschließend unter <http://localhost:3000>. Für Tests und Linting stehen folgende Befehle bereit:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run lint
+npm run test
+npm run test:e2e
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Umgebungsvariablen
 
-## Learn More
+Eine Vorlage befindet sich in `.env.example`. Mindestens erforderlich sind
 
-To learn more about Next.js, take a look at the following resources:
+- `DATABASE_URL` – MySQL/MariaDB Verbindungs-URL
+- `NEXTAUTH_SECRET` & `NEXTAUTH_URL`
+- SMTP-Zugangsdaten (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`)
+- `ADMIN_EMAIL` & `ADMIN_PASSWORD` für den initialen Admin
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deployment auf Netcup/Plesk
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Projekt bauen: `npm run build`
+2. Startscript: `server.js`
+3. Node Version ≥ 18 konfigurieren (z. B. 20.x)
+4. `PORT` wird von Plesk gesetzt – kein Hardcoding erforderlich
+5. Statische Dateien liegen unter `public/`
 
-## Deploy on Vercel
+Das mitgelieferte Startskript `server.js` startet eine Next.js-Produktionsinstanz und entspricht funktional `next start`. Der `npm start`-Befehl ruft automatisch `node server.js` auf. Alternativ steht `npm run start:next` bereit, falls eine Standard-Next.js-Instanz ohne eigenes HTTP-Server-Wrapper benötigt wird.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Wartung
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `npm run prisma:deploy` führt Migrations auf der Produktionsdatenbank aus.
+- `npm run prisma:seed` setzt Demo-Daten erneut auf (nur in Entwicklungsumgebung empfohlen).
+- Ein Cronjob kann `GET /api/internal/cron/voting` mit gesetztem `CRON_SECRET` aufrufen, um Event-Status automatisch zu aktualisieren.
+
+## Tests & Qualität
+
+- ESLint + Prettier sorgen für einheitlichen Code-Stil (`npm run lint`).
+- Vitest deckt Kernlogik ab (`npm run test`).
+- Playwright validiert den Happy Path (`npm run test:e2e`).
+
+## Support
+
+Fragen oder Feedback? Erstelle ein Issue oder kontaktiere das Entwicklerteam.

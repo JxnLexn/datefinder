@@ -8,7 +8,6 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   experimental: {
     clientRouterFilter: true,
-    ppr: true,
     taint: true,
   },
   eslint: {

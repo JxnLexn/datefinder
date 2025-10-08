@@ -1,46 +1,59 @@
 import { describe, expect, it } from "vitest";
 import { VoteValue } from "@prisma/client";
 
-import { calculateSlotRanking, sortSlotsByPreference } from "@/server/services/event-ranking";
+import type { EventWithRelations } from "@/server/queries/events";
+import {
+  calculateSlotRanking,
+  sortSlotsByPreference,
+  type SlotRankingEntry,
+} from "@/server/services/event-ranking";
 
-const baseEvent = {
-  participants: [
-    { id: "p1" },
-    { id: "p2" },
-    { id: "p3" },
-  ],
+type MinimalEvent = Pick<EventWithRelations, "allowMaybe" | "participants" | "slots"> & {
+  participants: Array<Pick<EventWithRelations["participants"][number], "id">>;
+  slots: Array<
+    Pick<EventWithRelations["slots"][number], "id" | "votes"> & {
+      votes: Array<
+        Pick<
+          EventWithRelations["slots"][number]["votes"][number],
+          "participantId" | "value"
+        >
+      >;
+    }
+  >;
+};
+
+const baseEvent: MinimalEvent = {
+  participants: [{ id: "p1" }, { id: "p2" }, { id: "p3" }],
   allowMaybe: true,
-} as any;
+  slots: [],
+};
 
-const baseSlot = {
-  votes: [],
-} as any;
+const createSlot = (
+  id: string,
+  votes: MinimalEvent["slots"][number]["votes"],
+): MinimalEvent["slots"][number] => ({
+  id,
+  votes,
+});
+
+const asEventWithRelations = (event: MinimalEvent): EventWithRelations =>
+  event as unknown as EventWithRelations;
 
 describe("calculateSlotRanking", () => {
   it("computes vote totals and all-hands detection", () => {
     const event = {
       ...baseEvent,
       slots: [
-        {
-          ...baseSlot,
-          id: "s1",
-          votes: [
-            { participantId: "p1", value: VoteValue.YES },
-            { participantId: "p2", value: VoteValue.MAYBE },
-            { participantId: "p3", value: VoteValue.YES },
-          ],
-        },
-        {
-          ...baseSlot,
-          id: "s2",
-          votes: [
-            { participantId: "p1", value: VoteValue.NO },
-          ],
-        },
+        createSlot("s1", [
+          { participantId: "p1", value: VoteValue.YES },
+          { participantId: "p2", value: VoteValue.MAYBE },
+          { participantId: "p3", value: VoteValue.YES },
+        ]),
+        createSlot("s2", [{ participantId: "p1", value: VoteValue.NO }]),
       ],
-    } as any;
+    } satisfies MinimalEvent;
 
-    const ranking = calculateSlotRanking(event);
+    const ranking = calculateSlotRanking(asEventWithRelations(event));
     expect(ranking).toHaveLength(2);
 
     const first = ranking.find((entry) => entry.slotId === "s1");
@@ -51,7 +64,7 @@ describe("calculateSlotRanking", () => {
   });
 
   it("sorts slots by preference", () => {
-    const entries = [
+    const entries: SlotRankingEntry[] = [
       { slotId: "a", yes: 1, maybe: 1, no: 0, pending: 0, allHands: false },
       { slotId: "b", yes: 3, maybe: 0, no: 0, pending: 0, allHands: true },
       { slotId: "c", yes: 2, maybe: 1, no: 0, pending: 1, allHands: false },

@@ -41,5 +41,6 @@ module.exports = {
     "playwright-report",
     "next-env.d.ts",
     "public/sw.js",
+    "server.js",
   ],
 };
